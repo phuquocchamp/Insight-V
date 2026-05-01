@@ -5,6 +5,25 @@ Long-chain visual reasoning with Multimodal Large Language Models (CVPR 2025 Hig
 [![Paper](https://img.shields.io/badge/Insight_V-paper-green)](https://arxiv.org/abs/2411.14432)
 [![Checkpoints](https://img.shields.io/badge/Insight_V-checkpoints-blue)](https://huggingface.co/collections/THUdyh/insight-v-673f5e1dd8ab5f2d8d332035)
 
+## Contents
+
+| Section | What you'll find |
+|---|---|
+| [Problem](#problem) | Why existing MLLMs fail at visual reasoning |
+| [Solution](#solution) | Three contributions: data pipeline, multi-agent system, SFT + DPO |
+| [Architecture](#architecture) | Mermaid diagrams: system overview, base model, inference pipeline, training flow |
+| [Requirements](#requirements) | Python / CUDA versions and install commands |
+| [Checkpoints](#checkpoints) | Download commands for pretrained model weights |
+| [Inference](#inference) | Run the two-agent pipeline or individual agents |
+| [Training](#training) | SFT and DPO training commands, multi-node setup |
+| [Data Generation](#data-generation) | Generate your own reasoning chains with Qwen2-VL |
+| [Docker](#docker) | Reproducible container-based setup for teammates |
+| [Documentation](#documentation) | Links to detailed explainer docs and glossary |
+| [Results](#results) | Benchmark result figures |
+| [Citation](#citation) | BibTeX entry |
+
+> **New to the terminology?** See the [Acronym Glossary](docs/explain/2026-05-01-glossary.md) for plain-English definitions of every abbreviation used in this project (MLLM, VQA, SFT, DPO, CLIP, ZeRO, etc.).
+
 ## Problem
 
 Current Multimodal Large Language Models (MLLMs) struggle with complex visual reasoning for two reasons:
@@ -193,6 +212,7 @@ See [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-
 
 | File                                                                                                                       | Contents                                   |
 | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [`docs/explain/2026-05-01-glossary.md`](docs/explain/2026-05-01-glossary.md)                                               | Acronym glossary — plain-English definitions for every abbreviation |
 | [`docs/explain/2026-05-01-sft-and-dpo-explained.md`](docs/explain/2026-05-01-sft-and-dpo-explained.md)                     | SFT and DPO explained from basics to Insight-V |
 | [`docs/explain/2026-05-01-dev_workflow.md`](docs/explain/2026-05-01-dev_workflow.md)                                       | Full setup and pipeline walkthrough        |
 | [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-docker_for_insight_v.md)                       | Docker setup and troubleshooting           |
