@@ -1,0 +1,40 @@
+# Git history — not needed inside the image
+.git
+.gitignore
+
+# Claude / IDE metadata
+.claude
+.vscode
+.idea
+
+# Python caches
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info
+dist/
+build/
+
+# Jupyter checkpoints
+.ipynb_checkpoints
+
+# Large data / model files — these are mounted as volumes at runtime
+data/
+datasets/
+models/
+checkpoints/
+checkpoints_new/
+playground/
+
+# Logs and temp files
+*.log
+*.tmp
+wandb/
+runs/
+outputs/
+
+# OS artifacts
+.DS_Store
+Thumbs.db

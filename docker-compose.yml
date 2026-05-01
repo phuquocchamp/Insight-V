@@ -1,0 +1,90 @@
+services:
+
+  # ── Training service ──────────────────────────────────────────────────────
+  # Runs SFT or DPO via torchrun + DeepSpeed ZeRO-3.
+  # Usage:
+  #   docker compose run --rm train bash scripts/insight-v/llava_next_reason.sh
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: insight-v-train:latest
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      # Source code — live-mounted so edits don't require rebuilds
+      - .:/workspace
+      # Model checkpoints (base + fine-tuned) — persisted on host
+      - ./models:/models
+      # Training data
+      - ./data:/data
+      # DeepSpeed + training output checkpoints
+      - ./checkpoints:/checkpoints
+    environment:
+      - NCCL_DEBUG=WARN
+      - TOKENIZERS_PARALLELISM=false
+      # Override for multi-node: set MASTER_ADDR, nnode, nrank externally
+      - MASTER_ADDR=${MASTER_ADDR:-localhost}
+      - nnode=${nnode:-1}
+      - nrank=${nrank:-0}
+    shm_size: "16gb"   # DeepSpeed ZeRO-3 needs shared memory for comm buffers
+    stdin_open: true
+    tty: true
+    command: bash
+
+  # ── Inference service ─────────────────────────────────────────────────────
+  # Runs the two-agent pipeline (reason → summary).
+  # Usage:
+  #   docker compose run --rm infer python infer_two_models.py
+  infer:
+    build:
+      context: .
+      dockerfile: Dockerfile.infer
+    image: insight-v-infer:latest
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1                 # inference only needs 1 GPU
+              capabilities: [gpu]
+    volumes:
+      - .:/workspace
+      - ./models:/models
+    environment:
+      - TOKENIZERS_PARALLELISM=false
+    stdin_open: true
+    tty: true
+    command: python infer_two_models.py
+
+  # ── Data generation service ───────────────────────────────────────────────
+  # Runs Qwen2-VL via vLLM to generate reasoning chain data.
+  # Requires vLLM installed separately — not included in the base image.
+  # Usage:
+  #   docker compose run --rm datagen python data_generation/data_generation.py
+  datagen:
+    build:
+      context: .
+      dockerfile: Dockerfile.infer
+    image: insight-v-infer:latest   # reuses the inference image
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    volumes:
+      - .:/workspace
+      - ./models:/models
+      - ./data:/data
+    environment:
+      - TOKENIZERS_PARALLELISM=false
+    stdin_open: true
+    tty: true
+    command: python data_generation/data_generation.py

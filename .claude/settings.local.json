@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:arxiv.org)",
+      "Bash(\"C:\\\\Program Files\\\\Git\\\\mingw64\\\\bin\\\\pdftotext.exe\" \"C:\\\\Users\\\\hoang\\\\dev\\\\vku\\\\deep-learning\\\\Insight-V\\\\docs\\\\papers\\\\Dong_Insight-V_Exploring_Long-Chain_Visual_Reasoning_with_Multimodal_Large_Language_Models_CVPR_2025_paper.pdf\" -)",
+      "WebFetch(domain:github.com)"
+    ]
+  }
+}

@@ -1,0 +1,89 @@
+# ─── Stage 1: builder ────────────────────────────────────────────────────────
+# Uses the devel image so nvcc is available to compile flash-attn and deepspeed
+FROM nvidia/cuda:12.1.1-devel-ubuntu22.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.10 \
+    python3.10-venv \
+    python3.10-dev \
+    python3-pip \
+    git \
+    curl \
+    build-essential \
+    ninja-build \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1 \
+ && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.10 1
+
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel
+
+# Install PyTorch pinned to project version (CUDA 12.1)
+RUN python -m pip install --no-cache-dir \
+    torch==2.1.2 \
+    torchvision==0.16.2 \
+    --index-url https://download.pytorch.org/whl/cu121
+
+# Install flash-attention — must be compiled against exact torch+cuda versions
+# MAX_JOBS limits parallel compile jobs to avoid OOM during build
+ENV MAX_JOBS=4
+RUN python -m pip install --no-cache-dir flash-attn==2.5.7 --no-build-isolation
+
+# Install deepspeed and training dependencies
+RUN python -m pip install --no-cache-dir \
+    deepspeed==0.12.2 \
+    accelerate==0.29.3 \
+    transformers==4.40.0 \
+    tokenizers==0.15.2 \
+    peft==0.4.0 \
+    datasets==2.16.1 \
+    safetensors==0.4.3 \
+    sentencepiece==0.1.99 \
+    einops==0.6.1 \
+    einops-exts==0.0.4 \
+    timm==0.9.16 \
+    open-clip-torch==2.24.0 \
+    pillow==10.3.0 \
+    numpy==1.26.4 \
+    bitsandbytes==0.41.0 \
+    wandb==0.16.5
+
+# ─── Stage 2: runtime ────────────────────────────────────────────────────────
+# Copies the compiled wheels from builder into a leaner runtime image
+FROM nvidia/cuda:12.1.1-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+# Prevent tokenizer parallelism warnings under torchrun
+ENV TOKENIZERS_PARALLELISM=false
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.10 \
+    python3.10-dev \
+    python3-pip \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN update-alternatives --install /usr/bin/python python /usr/bin/python3.10 1 \
+ && update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.10 1
+
+# Copy installed packages from builder stage
+COPY --from=builder /usr/local/lib/python3.10 /usr/local/lib/python3.10
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+WORKDIR /workspace
+
+# Mount points for code, models, data, and checkpoints
+VOLUME ["/workspace", "/models", "/data", "/checkpoints"]
+
+# Copy project source into the image
+COPY . /workspace
+
+# Install the llava package in editable-like mode
+RUN python -m pip install --no-cache-dir -e /workspace --no-deps 2>/dev/null || true
+
+CMD ["bash"]
