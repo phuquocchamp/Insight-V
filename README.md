@@ -5,22 +5,88 @@ Long-chain visual reasoning with Multimodal Large Language Models (CVPR 2025 Hig
 [![Paper](https://img.shields.io/badge/Insight_V-paper-green)](https://arxiv.org/abs/2411.14432)
 [![Checkpoints](https://img.shields.io/badge/Insight_V-checkpoints-blue)](https://huggingface.co/collections/THUdyh/insight-v-673f5e1dd8ab5f2d8d332035)
 
-## What is Insight-V
+## Problem
 
-Insight-V decomposes visual reasoning into two specialized agents derived from the same base model:
+Current Multimodal Large Language Models (MLLMs) struggle with complex visual reasoning for two reasons:
 
-1. **Reason agent** — generates a step-by-step `<thoughts>…</thoughts>` chain given an image + question
-2. **Summary agent** — verifies the chain and produces a clean final answer (ignores the chain if it is wrong)
+1. **No long-chain reasoning data.** Existing VQA datasets only provide short answers. There is no scalable way to produce high-quality, step-by-step visual reasoning chains at scale.
+2. **Single-model bottleneck.** A single model is asked to both _reason deeply_ and _produce a clean answer_ — two objectives that conflict. Deep reasoning produces verbose, exploratory chains; clean answering requires concise, decisive output. Forcing one model to do both degrades performance on both.
 
-<div align=center>
-<img src="docs/figures/multi-agent.png" width="600px">
-</div>
+## Solution
 
-Training uses a two-stage pipeline: **SFT** (supervised fine-tuning) followed by **DPO** (direct preference optimization) on the reason model.
+Insight-V addresses both problems with three contributions:
 
-<div align=center>
-<img src="docs/figures/data-generation.png" width="600px">
-</div>
+**1. Scalable data generation pipeline**
+Uses Qwen2-VL (via vLLM) to iteratively generate structured reasoning chains in up to 15 steps, each producing `{title, content, next_action}` JSON. A separate LLM judge scores each sample against ground truth — only high-quality chains are kept for training.
+
+**2. Multi-agent system — decompose the task**
+Two agents are derived from the _same_ base model and trained with different objectives:
+
+- **Reason agent** — trained to produce deep `<thoughts>…</thoughts>` chains
+- **Summary agent** — trained to verify the chain and extract a clean final answer (or answer independently if the chain is wrong)
+
+**3. Two-stage training — SFT then DPO**
+Stage 1 (SFT) teaches each agent _how_ to behave. Stage 2 (DPO) refines the reason agent using chosen/rejected reasoning pairs — rewarding correct chains without needing additional labeled data.
+
+## Architecture
+
+### System Overview
+
+```mermaid
+flowchart TD
+    A[Raw VQA Data] --> B[Data Generation Pipeline<br>Qwen2-VL via vLLM]
+    B --> C[LLM Judge Quality Filter<br>data_check.py]
+    C --> D1[SFT Reason Data<br>chosen/rejected pairs]
+    C --> D2[SFT Summary Data]
+
+    D1 --> E1[Stage 1-A — SFT<br>Reason Model]
+    D2 --> E2[Stage 1-B — SFT<br>Summary Model]
+    E1 --> F[Stage 2 — DPO<br>Reason Model]
+
+    F --> G[Inference Pipeline]
+    E2 --> G
+```
+
+### Base Model (LLaVA-NeXT)
+
+```mermaid
+flowchart TD
+    IMG[Image Input] --> VE[Vision Encoder<br>CLIP ViT-L/14-336<br>frozen during training]
+    VE -->|patch features| RS[Resampler<br>IdentityMap by default]
+    RS --> PROJ[Multimodal Projector<br>mlp2x_gelu<br>Linear → GELU → Linear<br>trained]
+    PROJ -->|vision tokens| LLM[Language Model<br>LLaMA-3 8B<br>trained]
+    TXT[Text Tokens] --> LLM
+    LLM --> OUT[Output]
+```
+
+> AnyRes tiling: input images are split into up to a 3×3 grid of sub-patches + one global thumbnail. Each patch is independently encoded, then merged with `spatial_unpad` to remove tiling-induced padding.
+
+### Multi-Agent Inference Pipeline
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant R as Reason Agent
+    participant S as Summary Agent
+
+    U->>R: image + question +<br>"Only provide the reasoning process."
+    R->>R: generate step-by-step chain<br>temp=0.2, max_tokens=4096
+    R-->>S: <thoughts> ... </thoughts>
+    U->>S: image + original question +<br>extracted reasoning chain
+    S->>S: verify chain correctness<br>if correct → summarise<br>if wrong  → answer directly
+    S-->>U: Final Answer
+```
+
+### Training Pipeline
+
+```mermaid
+flowchart LR
+    BASE[Base LLaVA-NeXT<br>LLaMA-3 8B] -->|SFT Stage 1-A<br>reasoning-chain data<br>2 epochs, lr=5e-6| RM_SFT[Reason Model<br>SFT checkpoint]
+    BASE -->|SFT Stage 1-B<br>summarisation data<br>1 epoch, lr=1e-5| SM[Summary Model<br>final checkpoint]
+    RM_SFT -->|DPO Stage 2<br>chosen / rejected pairs<br>2 epochs, lr=5e-6| RM_DPO[Reason Model<br>DPO checkpoint ✓]
+```
+
+Both SFT stages use DeepSpeed ZeRO-3, 8 GPUs, `model_max_length=12288`, Flash Attention 2, and freeze the vision tower — only the MLP projector and LLM weights are updated.
 
 ## Requirements
 
@@ -51,17 +117,20 @@ huggingface-cli download THUdyh/insight-v-summary --local-dir models/insight-v-s
 Edit the `pretrained=` paths at the top of each script before running.
 
 **Two-agent pipeline (recommended):**
+
 ```bash
 # Edit pretrained= paths in infer_two_models.py first
 python infer_two_models.py
 ```
 
 **Reason agent only** (outputs raw `<thoughts>` chain):
+
 ```bash
 python infer_reason_model.py
 ```
 
 **Summary agent only:**
+
 ```bash
 python infer_summary_model.py
 ```
@@ -71,16 +140,19 @@ python infer_summary_model.py
 Edit `--model_name_or_path` and `--data_path` in each script before running.
 
 **Stage 1 — SFT Reason model:**
+
 ```bash
 bash scripts/insight-v/llava_next_reason.sh
 ```
 
 **Stage 1 — SFT Summary model:**
+
 ```bash
 bash scripts/insight-v/llava_next_summary.sh
 ```
 
 **Stage 2 — DPO (starts from the SFT reason checkpoint):**
+
 ```bash
 bash scripts/insight-v/llava_dpo.sh
 ```
@@ -119,13 +191,14 @@ See [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-
 
 ## Documentation
 
-| File | Contents |
-|---|---|
-| [`docs/explain/2026-05-01-dev_workflow.md`](docs/explain/2026-05-01-dev_workflow.md) | Full setup and pipeline walkthrough |
-| [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-docker_for_insight_v.md) | Docker setup and troubleshooting |
-| [`docs/explain/2026-05-01-project_structure_refactor.md`](docs/explain/2026-05-01-project_structure_refactor.md) | Structure analysis and refactor proposal |
-| [`docs/explain/2026-04-30-insight-v-architecture-and-code.md`](docs/explain/2026-04-30-insight-v-architecture-and-code.md) | Model and system architecture reference |
-| [`ARCHITECTURES.MD`](ARCHITECTURES.MD) | Architecture diagrams and design decisions |
+| File                                                                                                                       | Contents                                   |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| [`docs/explain/2026-05-01-sft-and-dpo-explained.md`](docs/explain/2026-05-01-sft-and-dpo-explained.md)                     | SFT and DPO explained from basics to Insight-V |
+| [`docs/explain/2026-05-01-dev_workflow.md`](docs/explain/2026-05-01-dev_workflow.md)                                       | Full setup and pipeline walkthrough        |
+| [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-docker_for_insight_v.md)                       | Docker setup and troubleshooting           |
+| [`docs/explain/2026-05-01-project_structure_refactor.md`](docs/explain/2026-05-01-project_structure_refactor.md)           | Structure analysis and refactor proposal   |
+| [`docs/explain/2026-04-30-insight-v-architecture-and-code.md`](docs/explain/2026-04-30-insight-v-architecture-and-code.md) | Model and system architecture reference    |
+| [`ARCHITECTURES.MD`](ARCHITECTURES.MD)                                                                                     | Architecture diagrams and design decisions |
 
 ## Results
 
