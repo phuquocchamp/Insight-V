@@ -6,7 +6,8 @@
       "WebFetch(domain:github.com)",
       "Bash(curl -s \"https://huggingface.co/Qwen/Qwen3.5-0.8B/raw/main/config.json\")",
       "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d, indent=2\\)\\)\")",
-      "Skill(deep-research)"
+      "Skill(deep-research)",
+      "Bash(xargs grep *)"
     ]
   }
 }

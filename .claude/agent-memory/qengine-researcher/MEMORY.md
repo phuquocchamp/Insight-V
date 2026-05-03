@@ -1,0 +1,3 @@
+- [User project context](project_insight_v.md) -- User is enhancing Insight-V (CVPR 2025) with small model (0.8B) + KG integration
+- [User context](user_context.md) -- VKU student working on Insight-V, exploring lightweight MLLM replacements for LLaVA-NeXT
+- [Qwen VL naming](reference_qwen_vl_naming.md) -- Qwen3.5 is text-only, Qwen3-VL is the vision line, no official Qwen3.5-VL exists

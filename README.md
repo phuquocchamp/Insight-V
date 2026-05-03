@@ -218,6 +218,7 @@ See [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-
 | [`docs/explain/2026-05-01-docker_for_insight_v.md`](docs/explain/2026-05-01-docker_for_insight_v.md)                       | Docker setup and troubleshooting           |
 | [`docs/explain/2026-05-01-project_structure_refactor.md`](docs/explain/2026-05-01-project_structure_refactor.md)           | Structure analysis and refactor proposal   |
 | [`docs/explain/2026-04-30-insight-v-architecture-and-code.md`](docs/explain/2026-04-30-insight-v-architecture-and-code.md) | Model and system architecture reference    |
+| [`docs/explain/2026-05-01-insight-v-pipeline-as-benchmark-wrapper.md`](docs/explain/2026-05-01-insight-v-pipeline-as-benchmark-wrapper.md) | Using Insight-V as a standalone benchmark wrapper with any pretrained VLM |
 | [`ARCHITECTURES.MD`](ARCHITECTURES.MD)                                                                                     | Architecture diagrams and design decisions |
 
 ## Results
